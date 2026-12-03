@@ -1,0 +1,11 @@
+year,airport,route_type,passengers
+2023,Belfast International,domestic,2100000
+2023,Belfast International,international,4100000
+2023,George Best Belfast City,domestic,2050000
+2023,George Best Belfast City,international,400000
+2023,City of Derry,domestic,190000
+2024,Belfast International,domestic,2200000
+2024,Belfast International,international,4500000
+2024,George Best Belfast City,domestic,2150000
+2024,George Best Belfast City,international,450000
+2024,City of Derry,domestic,200000
