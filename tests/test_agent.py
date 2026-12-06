@@ -82,7 +82,7 @@ def test_parallel_tool_calls_all_get_results_in_one_message():
     assert results[1]["is_error"] is True
 
 
-def test_usage_is_summed_across_turns()
+def test_usage_is_summed_across_turns():
     client = FakeClient([
         tool_call("describe_dataset", {}, usage=NS(input_tokens=100, output_tokens=20)),
         final("answer", usage=NS(input_tokens=150, output_tokens=30)),
