@@ -45,10 +45,69 @@ Alternatively, if you can provide more details about how Spain flights are indic
 
 ## How it works
 
-1. The question and two tool schemas are sent to the Claude Messages API.
+1. The question and three tool schemas (`describe_dataset`, `query_dataset`, `compare_periods`) are sent to the Claude Messages API.
 2. If Claude replies with tool_use, the matching Python function runs and the result
    goes back as a tool_result (errors flagged with is_error so Claude can retry).
-3. This repeats until Claude gives a final answer, up to a limit of 8 turns.
+3. If Claude asks for several tools in one turn (parallel tool use), every call gets a tool_result
+   with its matching `tool_use_id`, all in a single user message.
+4. This repeats until Claude gives a final answer, up to a limit of 8 turns.
+5. Token usage from every API call is summed and printed with an estimated cost.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `describe_dataset` | Columns, types, row count and 3 sample rows |
+| `query_dataset` | Optional equality filter, optional group-by, one aggregation (sum/mean/min/max/count) |
+| `compare_periods` | Sums a column in two periods and returns both totals, the change and the % change, optionally per group |
+
+All tools live in `agent/tools.py` and are registered in one `TOOLS` table that both the agent loop and the
+MCP server dispatch through. A test checks every schema has a function and every function has a schema.
+
+## Evaluation
+
+`python -m evals.run_evals` runs the agent on 10 questions with hand-checked answers from `data/flights.csv`
+against the real API and prints a pass rate, the failures and the total token cost. An answer passes if it
+contains the expected number (within 1%, so "7.5%" matches 7.47). The two % change questions also have to use
+`compare_periods`, so a lucky guess doesn't count. Use `--model` to compare models on the same questions.
+
+The eval isn't part of CI because it costs money and model output varies between runs. The grading logic
+(`evals/checks.py`) is unit-tested.
+
+## Cost tracking
+
+Every response's `usage` (input and output tokens) is added up across the agent loop. `agent/usage.py`
+turns the total into an estimated cost from a per-model price table, and `main.py` prints it after each answer:
+
+    [claude-haiku-4-5] 3 API calls, 4210 input + 312 output tokens, est. cost $0.00577
+
+(Example figures.) Most of the input tokens are the tool schemas and conversation history sent again on every
+turn, which is why fewer turns matters more than shorter answers.
+
+## MCP server
+
+`mcp_server.py` exposes the same three tools over the Model Context Protocol, so Claude Desktop, Claude Code or
+any other MCP client can query a CSV. The tool logic isn't duplicated: the server wraps the functions in
+`agent/tools.py`. With MCP, the client's model does the reasoning instead of this repo's agent loop.
+
+Claude Code:
+
+    claude mcp add data-agent -- python mcp_server.py data/flights.csv
+
+Claude Desktop (`claude_desktop_config.json`, use full paths):
+
+    {
+      "mcpServers": {
+        "data-agent": {
+          "command": "C:\\Users\\you\\claude-data-agent\\.venv\\Scripts\\python.exe",
+          "args": ["C:\\Users\\you\\claude-data-agent\\mcp_server.py",
+                   "C:\\Users\\you\\claude-data-agent\\data\\flights.csv"]
+        }
+      }
+    }
+
+Expected tool errors (unknown column, bad period) are raised as MCP `ToolError`s, so the client model sees the
+real message and can retry. Any other exception would reach it only as "Error executing tool".
 
 ## Design decisions
 
@@ -63,12 +122,20 @@ Instead of having the agent create its own API client internally, pass the clien
 Use mocked or fake clients in automated tests instead of making actual requests to the AI provider. This is ideal since the tests don't consume API credits, you can control the responses the model returns, there's no waiting for network requests or external services, tests won't fail because of API outages, rate limits, or network problems and tests can't accidentally execute real-world actions through connected tools.
 - **Haiku as the default model, configurable via AGENT_MODEL.**
 Use a smaller, cheaper model by default, but allow the model to be changed through an environment variable. This is ideal since smaller models are generally cheaper to run, often have lower response latency, you can switch models without modifying application code and development, testing, and production can use different configurations.
+- **Percentages computed by a tool, not the model.**
+`compare_periods` does the arithmetic in pandas and the system prompt tells Claude to use it for growth
+questions. Models can slip on arithmetic, so every figure in the answer should come from code.
+- **One tool table, two front ends.**
+The agent loop and the MCP server both use `TOOLS` in `agent/tools.py`, so a new tool is written once.
 - **Hand-written loop rather than the SDK's tool runner.**
 Implement the agent's reasoning and tool-execution loop personally instead of relying on a framework or SDK that hides the process. This is ideal since you can see exactly how the agent works, you can decide when tools execute and how errors are handled, allows understanding of the underlying agent architecture, you can inspect every model response and tool result and you can implement your own turn limits, logging, validation, and error handling.
 
 ## Run it
 
     pip install -r requirements.txt
-    echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
+    # create .env containing one line: ANTHROPIC_API_KEY=sk-ant-...
+    # (save it as UTF-8; PowerShell's `echo ... > .env` writes UTF-16, which python-dotenv can't read)
     python main.py data/flights.csv "your question"
-    python -m pytest -q
+    python -m pytest -q                 # offline tests, no API key needed
+    python -m evals.run_evals           # real API, costs a few cents
+    python mcp_server.py data/flights.csv   # MCP server over stdio
