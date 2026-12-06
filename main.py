@@ -8,10 +8,12 @@ load_dotenv()  # must run before importing agent, which reads AGENT_MODEL at imp
 import anthropic  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from agent.agent import ask  # noqa: E402
+from agent.agent import DEFAULT_MODEL, run   # noqa: E402
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit('Usage: python main.py <file.csv> "<question>"')
     df = pd.read_csv(sys.argv[1])
-    print(ask(anthropic.Anthropic(), df, sys.argv[2], verbose=True))
+    result = run(anthropic.Anthropic(), df, sys.argv[2], verbose=True)
+    print(result.answer)
+    print(f"\n[{DEFAULT_MODEL}] {result.usage.summary(DEFAULT_MODEL)}")
