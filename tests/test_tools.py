@@ -34,7 +34,7 @@ def test_disallowed_agg_raises(df):
         query_dataset(df, column="passengers", agg="drop_table")
 
 
-def test_compate_periods_total(df):
+def test_compare_periods_total(df):
     # 2023: 10, 2024: 20 + 5 = 25 -> +15, +150%
     assert compare_periods(df, "passengers", "year", "2023", "2024") == {
         "result": {"2023": 10, "2024": 25, "change": 15, "pct_change": 150.0}}
