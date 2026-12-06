@@ -26,7 +26,7 @@ def tool_block(name, tool_input, id_="toolu_1"):
 
 
 def tool_call(name, tool_input, id_="toolu_1", usage=None):
-    return NS(stop_reason="tool_use", content=[NS(type="text", text=text)], usage=usage)
+    return NS(stop_reason="tool_use", content=[tool_block(name, tool_input, id_)], usage=usage)
 
 
 def final(text, usage=None):
