@@ -23,7 +23,7 @@ SYSTEM_PROMPT = (
 @dataclass
 class AgentResult:
     answer: str
-    Usage: Usage = field(default_factory=Usage)
+    usage: Usage = field(default_factory=Usage)
     tool_calls: list[str] = field(default_factory=list) # tool names in call order, handy for evals
 
 
@@ -62,7 +62,7 @@ def run(client, df: pd.DataFrame, question: str, model: str = DEFAULT_MODEL, ver
                 content, is_error = run_tool(df, block.name, block.input)
                 result.tool_calls.append(block.name)
                 if verbose:
-                    print(f"  -> {block,name}({block.input}) {'ERROR ' if is_error else ''}{content[:200]}")
+                    print(f"  -> {block.name}({block.input}) {'ERROR ' if is_error else ''}{content[:200]}")
                 results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": content, "is_error": is_error})
             messages.append({"role": "user", "content": results})

@@ -33,6 +33,6 @@ class Usage:
 
     def summary(self, model: str) -> str:
         cost = self.cost(model)
-        cost_text = f"${cost:.5f}" if cost is not None else "unkown (model not in price table)"
+        cost_text = f"${cost:.5f}" if cost is not None else "unknown (model not in price table)"
         return (f"{self.api_calls} API calls, {self.input_tokens} input + {self.output_tokens} output tokens, "
                 f"est. cost {cost_text}")
