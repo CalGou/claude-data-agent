@@ -46,6 +46,37 @@ def query_dataset(df: pd.DataFrame, group_by: str | None = None,
         return {"result": {str(k): _plain(v) for k, v in result.items()}}
     return {"result": _plain(data[target].agg(agg))}
 
+def compare_periods(df: pd.DataFrame, column: str, period_column: str,
+                    period_a: str, period_b: str, group_by: str | None=None) -> dict:
+    """Sum `column` in two periods (e.g. two years) and return the change and % change.
+
+    Doing the arithmetic here, not in the model, means the % in the answer is computed, not guessed.
+    """
+    for name in (column, period_column, group_by):
+        if name is not None and name not in df.columns:
+            raise ValueError(f"Unknown column '{name}'. Available: {list(df.columns)}")
+        if not pd.api.types.is_numeric_dtype(df[column]):
+            raise ValueError(f"Column '{column}' is not numeric, so it can't be compared.")
+
+        periods = df[period_column].astype(str)
+        available = sorted(periods.unique())
+        for period in (period_a, period_b):
+            if str(period) not in available:
+                raise ValueError(f"No rows where {period_column} = '{period}'. Available: {available}")
+
+        def change(rows_a: pd.DataFrame, rows_b: pd.DataFrame) -> dict:
+            a, b = _plain(rows_a[column].sum()), _plain(rows_b[column].sum())
+            pct = round((b - a) / a * 100, 2) if a else None # None rather than divide by zero
+            return {str(period_a): a, str(period_b): b, "change": b - a, "pct_change": pct}
+
+        rows_a = df[periods == str(period_a)]
+        rows_b = df[periods == str(period_b)]
+        if group_by is None:
+            return {"result": change(rows_a, rows_b)}
+        groups = sorted(set(rows_a[group_by].astype(str)) | set(rows_b[group_by].astype(str)))
+        return {"result": {g: change(rows_a[rows_a[group_by].astype(str) == g],
+                                     rows_b[rows_b[group_by].astype(str) == g]) for g in groups}}
+
 
 # JSON schemas sent to Claude. The descriptions matter: they are how the model decides when to call each tool.
 TOOL_SCHEMAS = [
@@ -72,4 +103,30 @@ TOOL_SCHEMAS = [
             "required": ["agg"],
         },
     },
+    {
+        "name": "compare_periods",
+        "description": "Compare a numeric column between two periods (e.g. two years). Sums the column in each "
+                       "period and returns both totals, the absolute change and the % change. Optionally "
+                       "breaks the comparison down by one column. Use this for growth or % change questions "
+                       "instead of working out percentages yourself.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "column": {"type": "string", "description": "Numeric column to sum, e.g. passengers."},
+                "period_column": {"type": "string", "description": "Column holding the period, e.g. year."},
+                "period_a": {"type": "string", "description": "Earlier period, e.g. 2023."},
+                "period_b": {"type": "string", "description": "Later period, e.g. 2024."},
+                "group_by": {"type": "string", "description": "Column to break the comparison down by (optional)."},
+            },
+            "required": ["column", "period_column", "period_a", "period_b"],
+        },
+    }
 ]
+
+# Name -> function. The agent loop and the MCP server both dispatch through this one table,
+# so adding a tool means: write the function, add its schema above, add it here.
+TOOLS = {
+    "describe_dataset": describe_dataset,
+    "query_dataset": query_dataset,
+    "compare_periods": compare_periods,
+}
