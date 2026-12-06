@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pandas as pd
 
-from agent.agent import MAX_TURNS, ask
+from agent.agent import MAX_TURNS, ask, run
 from agent.usage import Usage
 
 
@@ -25,12 +25,12 @@ def tool_block(name, tool_input, id_="toolu_1"):
     return NS(type="tool_use", id=id_, name=name, input=tool_input)
 
 
-def tool_call(name, tool_input, id_="toolu_1"):
-    return NS(stop_reason="tool_use", content=[NS(type="tool_use", id=id_, name=name, input=tool_input)])
+def tool_call(name, tool_input, id_="toolu_1", usage=None):
+    return NS(stop_reason="tool_use", content=[NS(type="text", text=text)], usage=usage)
 
 
-def final(text):
-    return NS(stop_reason="end_turn", content=[NS(type="text", text=text)])
+def final(text, usage=None):
+    return NS(stop_reason="end_turn", content=[NS(type="text", text=text)], usage=usage)
 
 
 DF = pd.DataFrame({"airport": ["A", "B"], "passengers": [10, 5]})
