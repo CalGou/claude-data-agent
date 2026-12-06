@@ -65,10 +65,10 @@ def run(client, df: pd.DataFrame, question: str, model: str = DEFAULT_MODEL, ver
                     print(f"  -> {block.name}({block.input}) {'ERROR ' if is_error else ''}{content[:200]}")
                 results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": content, "is_error": is_error})
-            messages.append({"role": "user", "content": results})
+        messages.append({"role": "user", "content": results})
 
-        result.answer = f"Stopped after {MAX_TURNS} turns without a final answer."
-        return result
+    result.answer = f"Stopped after {MAX_TURNS} turns without a final answer."
+    return result
 
 
 def ask(client, df: pd.DataFrame, question: str, model: str = DEFAULT_MODEL, verbose: bool = False) -> str:
